@@ -40,3 +40,12 @@ class QuestLoadBudget(unittest.TestCase):
         self.assertIn('d.BakedBindings=bound;',text)
         self.assertIn('if(dressed.BakedBindings==0 && !dressed.DummySkeletonReady) continue;',text)
         self.assertIn('dressed.NextBindingRetry=Time.unscaledTime+1f;',text)
+
+    def test_stand_world_scan_is_debug_only(self):
+        text=source('shared/ArmorStand.cs')
+        start=text.index('internal static void TickDiagnostics()')
+        block=text[start:text.index('#endif',start)]
+        guard='if (!Settings.Debug || !Gate.IsOpen || Prefab == null || Time.unscaledTime < nextProbe) return;'
+        self.assertIn(guard,block)
+        self.assertLess(block.index(guard),block.index('Resources.FindObjectsOfTypeAll'))
+        self.assertLess(block.index(guard),block.index('var lines = new List<string>()'))

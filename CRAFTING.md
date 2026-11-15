@@ -685,3 +685,10 @@ skipped rather than collapsed onto a placeholder root. The dummy root's layer is
 used when no baked renderer supplies one. Interaction publication stays ahead of
 render readiness, and the existing one-slot build budget and safety hold remain.
 Headset validation is required for visibility, pose, and equipment transitions.
+
+Quest periodic-hitch patch: the five-second stand diagnostic previously searched
+all loaded NetworkEntity objects and built detailed renderer reports even with
+debug disabled. It now exits before discovery/allocation unless debug is enabled
+and an armor server is connected. Stand registration, sockets and gameplay are
+unchanged. This removes a matching periodic workload; it does not establish that
+all headset hitches have the same cause. Leave debug off for normal play.

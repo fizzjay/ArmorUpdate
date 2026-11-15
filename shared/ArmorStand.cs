@@ -261,7 +261,9 @@ namespace ArmorRestored
         // Read-only diagnostics include inactive clones, which FindObjectsOfType misses.
         internal static void TickDiagnostics()
         {
-            if (Prefab == null || Time.unscaledTime < nextProbe) return;
+            // Whole-world diagnostic discovery is opt-in; it must never run
+            // every five seconds during normal headset play.
+            if (!Settings.Debug || !Gate.IsOpen || Prefab == null || Time.unscaledTime < nextProbe) return;
             nextProbe = Time.unscaledTime + 5f;
             var lines = new List<string>();
             foreach (Object value in Resources.FindObjectsOfTypeAll(Il2CppType.Of<NetworkEntity>()))
