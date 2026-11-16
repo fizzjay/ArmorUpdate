@@ -15,6 +15,16 @@ namespace ArmorRestoredQuest
 		// Token: 0x06000011 RID: 17 RVA: 0x000023F8 File Offset: 0x000005F8
 		internal static void OnTable(Dictionary<int, int[]> rows)
 		{
+            bool same=rows.Count==Draw.Table.Count;
+            if(same) foreach(var pair in rows)
+            {
+                int[] previous;
+                if(!Draw.Table.TryGetValue(pair.Key,out previous) || previous.Length!=pair.Value.Length) {same=false;break;}
+                for(int i=0;i<previous.Length;i++) if(previous[i]!=pair.Value[i]) {same=false;break;}
+                if(!same) break;
+            }
+            if(same) return;
+
 			Draw.Table.Clear();
 			int num = 0;
 			foreach (KeyValuePair<int, int[]> keyValuePair in rows)
@@ -96,6 +106,9 @@ namespace ArmorRestoredQuest
 				}
 			}
 			Draw.Bodies.Clear();
+            foreach(var mesh in rigidBatchMeshes.Values) if(mesh!=null) Object.Destroy(mesh);
+            rigidBatchMeshes.Clear();rigidBatchWarning=false;missingBoneWarnings.Clear();
+
 			WornMaterials.Clear();
 			Draw.Table.Clear();
 			Draw.Local = null;
@@ -325,6 +338,7 @@ namespace ArmorRestoredQuest
 		// Token: 0x06000018 RID: 24 RVA: 0x000029E4 File Offset: 0x00000BE4
 		private static void Cost(Dressed d, bool isLocal)
 		{
+            if(!Settings.Debug) return;
 			int num = 0;
 			int num2 = 0;
 			int num3 = 0;
@@ -401,7 +415,7 @@ namespace ArmorRestoredQuest
                 {d.DummySkeletonReady=false;break;}
             }
 
-            if(bound>0) Mod.Log.Msg("armor rig on " + d.Name + ": " + bound + " bone bindings from baked avatar renderers");
+            if(Settings.Debug && bound>0) Mod.Log.Msg("armor rig on " + d.Name + ": " + bound + " bone bindings from baked avatar renderers");
 			foreach (Component component2 in d.Root.GetComponentsInChildren(Il2CppType.Of<SkinnedMeshRenderer>(), true))
 			{
 				if (!(component2 == null) && !(component2.transform.parent == null) && !(component2.transform.parent.name != "Baked"))
@@ -468,6 +482,96 @@ namespace ArmorRestoredQuest
 		}
 
 		// Token: 0x0600001C RID: 28 RVA: 0x00002D28 File Offset: 0x00000F28
+        // Rigid pieces attached to the SAME bone and exact material can share
+        // a renderer. Each authored local matrix is baked into the merged mesh;
+        // no vertices, triangles, textures or component materials are discarded.
+        private static readonly Dictionary<string,Mesh> rigidBatchMeshes=new Dictionary<string,Mesh>();
+        private static bool rigidBatchWarning;
+        private static readonly HashSet<int> missingBoneWarnings=new HashSet<int>();
+        private static string RigidKey(List<MeshRenderer> sources)
+        {
+            var key=new System.Text.StringBuilder();
+            foreach(var renderer in sources)
+            {
+                var filter=renderer.GetComponent(Il2CppType.Of<MeshFilter>()).TryCast<MeshFilter>();
+                key.Append(filter.sharedMesh.GetInstanceID()).Append(':');
+                Matrix4x4 local=Matrix4x4.TRS(renderer.transform.localPosition,renderer.transform.localRotation,renderer.transform.localScale);
+                for(int r=0;r<4;r++) for(int c=0;c<4;c++)
+                    key.Append(local[r,c].ToString("R",System.Globalization.CultureInfo.InvariantCulture)).Append(',');
+            }
+            return key.ToString();
+        }
+        private static void BatchRigid(Dressed dressed,int slot)
+        {
+            var groups=new Dictionary<string,List<MeshRenderer>>();
+            foreach(var raw in dressed.Renderers[slot])
+            {
+                var renderer=raw==null ? null : raw.TryCast<MeshRenderer>();
+                if(renderer==null || renderer.transform.parent==null) continue;
+                var materials=renderer.sharedMaterials;
+                var filter=renderer.GetComponent(Il2CppType.Of<MeshFilter>())?.TryCast<MeshFilter>();
+                if(materials==null || materials.Length!=1 || materials[0]==null || materials[0].renderQueue>=3000 || filter==null ||
+                    filter.sharedMesh==null || !filter.sharedMesh.isReadable || filter.sharedMesh.subMeshCount!=1) continue;
+                Vector3 scale=renderer.transform.localScale;
+                if(scale.x*scale.y*scale.z<=0f) continue; // Keep mirrored/singular transforms on their original draw path.
+                string group=renderer.transform.parent.Pointer.ToString()+":"+materials[0].GetInstanceID();
+                List<MeshRenderer> sources;
+                if(!groups.TryGetValue(group,out sources)) {sources=new List<MeshRenderer>();groups.Add(group,sources);}
+                sources.Add(renderer);
+            }
+            foreach(var sources in groups.Values)
+            {
+                if(sources.Count<2) continue;
+                // Keep 16-bit index compatibility; split large groups by retaining
+                // their original renderers instead of silently truncating geometry.
+                int vertices=0;
+                foreach(var source in sources) vertices+=source.GetComponent(Il2CppType.Of<MeshFilter>()).TryCast<MeshFilter>().sharedMesh.vertexCount;
+                if(vertices>60000) continue;
+                GameObject output=null;Mesh combined=null;bool made=false;
+                try
+                {
+                    string key=RigidKey(sources);
+                    if(!rigidBatchMeshes.TryGetValue(key,out combined) || combined==null)
+                    {
+                        if(rigidBatchMeshes.Count>=128) continue;
+                        var inputs=new CombineInstance[sources.Count];
+                        for(int i=0;i<sources.Count;i++)
+                        {
+                            var source=sources[i];
+                            inputs[i]=new CombineInstance {
+                                mesh=source.GetComponent(Il2CppType.Of<MeshFilter>()).TryCast<MeshFilter>().sharedMesh,
+                                subMeshIndex=0,
+                                transform=Matrix4x4.TRS(source.transform.localPosition,source.transform.localRotation,source.transform.localScale)
+                            };
+                        }
+                        combined=new Mesh();made=true;combined.name="ArmorRestored rigid batch";
+                        combined.CombineMeshes(new Il2CppStructArray<CombineInstance>(inputs),true,true,false);
+                        combined.RecalculateBounds();
+                    }
+                    output=new GameObject("ArmorRestored rigid batch");output.layer=dressed.Layer;
+                    output.transform.SetParent(sources[0].transform.parent,false);
+                    output.AddComponent(Il2CppType.Of<MeshFilter>()).TryCast<MeshFilter>().sharedMesh=combined;
+                    var renderer=output.AddComponent(Il2CppType.Of<MeshRenderer>()).TryCast<MeshRenderer>();
+                    renderer.sharedMaterials=sources[0].sharedMaterials;ConfigureRenderer(renderer);
+                    if(made) {rigidBatchMeshes[key]=combined;made=false;}
+                    dressed.Slots[slot].Add(output);dressed.Renderers[slot].Add(renderer);
+                    foreach(var source in sources)
+                    {
+                        // Disable immediately; Destroy is deferred until frame end.
+                        source.enabled=false;dressed.Renderers[slot].RemoveAll(value=>value==null || value.Pointer==source.Pointer);
+                        dressed.Slots[slot].Remove(source.gameObject);Object.Destroy(source.gameObject);
+                    }
+                }
+                catch(Exception error)
+                {
+                    if(output!=null) Object.Destroy(output);
+                    if(made && combined!=null) Object.Destroy(combined);
+                    if(!rigidBatchWarning || Settings.Debug) Mod.Log.Warning("Rigid batching kept originals: "+error.Message);
+                    rigidBatchWarning=true;
+                }
+            }
+        }
+
         private static void ConfigureRenderer(Renderer renderer)
         {
             renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -563,9 +667,13 @@ namespace ArmorRestoredQuest
 				}
 				num4 += Pack.Meshes[partDef.Mesh].Tris;
 			}
+            BatchRigid(d,s);
+            num=list2.Count-list3.Count;
 			d.Tris[s] = num4;
 			Crumb.First("piece drawn");
-			if (Settings.Debug || num3 > 0)
+            if(!Settings.Debug && num3>0 && missingBoneWarnings.Add(piece))
+                Mod.Log.Warning("Armor has missing bone bindings for "+Catalog.Id(piece)+"; enable debug for details.");
+            if (Settings.Debug)
 			{
 				Mod.Log.Msg(string.Concat(new string[]
 				{

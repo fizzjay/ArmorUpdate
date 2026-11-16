@@ -154,7 +154,17 @@ namespace ArmorRestored
             internal uint Hash;
         }
         private static readonly Dictionary<Renderer,PickupSurface> pickupSurfaces = new Dictionary<Renderer,PickupSurface>();
-        internal static void ClearPickupSurfaces() { pickupSurfaces.Clear(); }
+#if ARMOR_QUEST
+        private static Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<UnityEngine.Object> pendingPickups;
+        private static int pendingPickupIndex;
+#endif
+        internal static void ClearPickupSurfaces()
+        {
+            pickupSurfaces.Clear();
+#if ARMOR_QUEST
+            pendingPickups=null;pendingPickupIndex=0;nextTick=0f;
+#endif
+        }
         private static void RefreshPickupSurfaces(Pickup pickup,int piece,uint hash)
         {
             if(piece/8!=0 && piece/8!=4) return;
@@ -305,40 +315,52 @@ namespace ArmorRestored
         }
         internal static void Tick()
         {
+#if ARMOR_QUEST
+            if(!Enabled || !Gate.IsOpen || !Registry.Done || !Draw.VisualsReady())
+            {pendingPickups=null;pendingPickupIndex=0;return;}
+            if(pendingPickups==null)
+            {
+                if(Time.unscaledTime<nextTick) return;
+                nextTick = Time.unscaledTime + 2f;
+                foreach(var renderer in new List<Renderer>(pickupSurfaces.Keys)) if(renderer==null) pickupSurfaces.Remove(renderer);
+                pendingPickups=UnityEngine.Object.FindObjectsOfType(Il2CppType.Of<Pickup>());
+                pendingPickupIndex=0;
+            }
+            long started=System.Diagnostics.Stopwatch.GetTimestamp();
+            long budget=Math.Max(1,System.Diagnostics.Stopwatch.Frequency/1000);
+            int processed=0;
+            while(pendingPickupIndex<pendingPickups.Length && processed<8)
+            {
+                var value=pendingPickups[pendingPickupIndex++];processed++;
+                RefreshPickup(value==null ? null : value.TryCast<Pickup>());
+                if(System.Diagnostics.Stopwatch.GetTimestamp()-started>=budget) break;
+            }
+            if(pendingPickupIndex>=pendingPickups.Length) {pendingPickups=null;pendingPickupIndex=0;}
+#else
             if (!Enabled || Time.unscaledTime < nextTick) return;
             nextTick = Time.unscaledTime + .5f;
             foreach(var renderer in new List<Renderer>(pickupSurfaces.Keys)) if(renderer==null) pickupSurfaces.Remove(renderer);
-#if ARMOR_QUEST
-            if (!Gate.IsOpen || !Registry.Done || !Draw.VisualsReady()) return;
-            nextTick = Time.unscaledTime + 2f; // Quest discovery is expensive in populated scenes.
-            var values = UnityEngine.Object.FindObjectsOfType(Il2CppType.Of<Pickup>());
-#else
             if (!Prefabs.Done || (!Mod.IsServer && !Gate.IsOpen)) return;
-            var values = UnityEngine.Object.FindObjectsOfType<Pickup>();
+            foreach(var pickup in UnityEngine.Object.FindObjectsOfType<Pickup>()) RefreshPickup(pickup);
 #endif
-            foreach (var value in values)
+        }
+        private static void RefreshPickup(Pickup pickup)
+        {
+            int piece = Piece(pickup);
+            if (piece < 0) return;
+#if ARMOR_QUEST
+            Rigidbody body = pickup.GetComponent(Il2CppType.Of<Rigidbody>())?.TryCast<Rigidbody>();
+#else
+            Rigidbody body = pickup.GetComponent<Rigidbody>();
+#endif
+            uint materialHash=MaterialHash(pickup);
+            try { RefreshPickupSurfaces(pickup,piece,materialHash); }
+            catch(Exception error) {if(warned.Add("pickup-surface:"+piece)) Mod.Log.Warning("Pickup surface deferred: "+error.GetBaseException().Message);}
+            float mass = Weight(piece, materialHash);
+            if (body != null && Mathf.Abs(body.mass - mass) > .0001f)
             {
-#if ARMOR_QUEST
-                Pickup pickup = value == null ? null : value.TryCast<Pickup>();
-#else
-                Pickup pickup = value;
-#endif
-                int piece = Piece(pickup);
-                if (piece < 0) continue;
-#if ARMOR_QUEST
-                Rigidbody body = pickup.GetComponent(Il2CppType.Of<Rigidbody>())?.TryCast<Rigidbody>();
-#else
-                Rigidbody body = pickup.GetComponent<Rigidbody>();
-#endif
-                uint materialHash=MaterialHash(pickup);
-                try { RefreshPickupSurfaces(pickup,piece,materialHash); }
-                catch(Exception error) {if(warned.Add("pickup-surface:"+piece)) Mod.Log.Warning("Pickup surface deferred: "+error.GetBaseException().Message);}
-                float mass = Weight(piece, materialHash);
-                if (body != null && Mathf.Abs(body.mass - mass) > .0001f)
-                {
-                    body.mass = mass;
-                    pickup.OnWeightChanged();
-                }
+                body.mass = mass;
+                pickup.OnWeightChanged();
             }
         }
 #if !ARMOR_QUEST

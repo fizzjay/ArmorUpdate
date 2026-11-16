@@ -1,5 +1,10 @@
 # ArmorRestored — PC & Server
 
+> **Stand update:** New armor stand spawning is disabled. Existing stands and
+> their stored items remain supported for save compatibility. Quest armor visuals
+> remain enabled for both local and remote players.
+
+
 The PC/server side of the **Quest Armor Port** for A Township Tale. Provides the authoritative armor registration, crafting, loot, protection, durability, stands, and administrative commands needed by compatible clients.
 
 **48 armor pieces · 6 sets · 24 crafting recipes**
@@ -74,7 +79,7 @@ armor standinfo <entityId>
 | `wear` | Directly equip armor; administrative/testing shortcut |
 | `strip` | Remove worn armor and drop it in front of the player |
 | `repair` | Fully repair worn armor |
-| `stand` | Place an eight-slot stand on suitable ground |
+| `stand` | Disabled by the emergency performance patch |
 | `standinfo` | Inspect a spawned stand |
 
 **Sets:** `leather`, `metal`, `wyrm`, `hebios`, `wood`, `mushroom`

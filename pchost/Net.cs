@@ -287,7 +287,7 @@ namespace ArmorRestored
                     }
                 }) && sent;
             }
-            if(sent) {state.Rows=current;if(full) state.FullAt=UnityEngine.Time.unscaledTime+30f;}
+            if(sent) {state.Rows=current;if(full) state.FullAt=UnityEngine.Time.unscaledTime+30f+((uint)connection.Identifier%11)*.5f;}
             else {state.Rows.Clear();state.FullAt=0f;}
         }
 

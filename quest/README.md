@@ -1,5 +1,10 @@
 # Quest Armor Port
 
+> **Stand update:** New armor stand spawning is disabled. Existing stands and
+> their stored items remain supported for save compatibility. Quest armor visuals
+> remain enabled for both local and remote players.
+
+
 Wearable armor for **A Township Tale on Quest**, with 48 pieces across six sets, restored armor crafting, material customization, durability, and equipment support.
 
 > Requires a modded Quest installation and a server running the matching ArmorRestored server mod. This is not a standalone client-only armor unlock.
@@ -23,7 +28,7 @@ Each set includes a helmet, chest piece, two shoulders, two gauntlets, and two t
 - Mixed-material customization on supported crafted components, including separate plates and buckles.
 - Material-based armor protection and weight, plus durability.
 - Native Equipment Mode support and local per-slot armor visibility controls.
-- Eight-slot armor stands.
+- Legacy eight-slot armor stand compatibility; new spawning is disabled.
 - Dark Steel support beyond armor—not restricted to armor recipes.
 
 Loot-only and kill-only sets do **not** have crafting recipes. Not every piece supports the same material-customization channels.

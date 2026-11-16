@@ -692,3 +692,58 @@ debug disabled. It now exits before discovery/allocation unless debug is enabled
 and an armor server is connected. Stand registration, sockets and gameplay are
 unchanged. This removes a matching periodic workload; it does not establish that
 all headset hitches have the same cause. Leave debug off for normal play.
+
+### Armor stand retirement
+
+New armor stands are disabled (`armor stand` reports this). Proximity scans and
+stand diagnostics are disabled even in debug mode. The legacy prefab/docks remain
+registered so existing saved stands and their contents are not silently destroyed
+or made into unresolved network prefabs. Existing stands are not auto-deleted;
+empty and remove them using normal server administration tools after backup.
+Checking whether an item belongs to a legacy stand follows its native dock
+ancestry instead of searching every dock in the world.
+
+### Quest rigid mesh batching (remote visuals retained)
+
+The proposed remote-armor hiding mode was rejected and removed before release.
+There is no `remote_armor` opt-in requirement: other players' armor remains on the
+normal rendering path. Loose-pickup surface/weight refresh remains active too;
+Quest processes at most eight discovered pickups per frame with a one-millisecond
+soft budget between items. Discovery itself is still a native whole-scene query
+every two seconds; one expensive item can exceed the soft processing budget.
+
+Rigid armor parts attached to the exact same bone and exact same material now
+combine into a single mesh/renderer, preserving each source local transform and
+all triangle/vertex channels via Unity CombineMeshes. Single-material/submesh,
+readable, positive-determinant parts are eligible; transparent, mirrored,
+multi-material, oversized and incompatible parts retain original renderers.
+Skinned meshes are unchanged. In authored unsplit chest data, Mushroom groups
+112 rigid parts into 8 bone/material groups, Hebios 64 into 6, and Wood 24 into 5.
+Runtime material splits can produce more renderers; these are structural targets,
+not measured headset renderer counts or FPS gains.
+
+Combined geometry is cached across avatars by source mesh IDs and full local
+matrices (128-entry cap). Bone transforms remain per avatar. Cached meshes are
+released after avatar cleanup on disconnect. Originals stay active if building a
+batch fails; source renderers are retired only after the replacement is ready.
+This is geometry/renderer optimization, not hidden armor or removed geometry.
+Test mixed materials, animation, mirrored pieces, equipment dummy transitions,
+and real Quest crowds. No native compilation/runtime claim is made by source tests.
+
+### Quiet incremental refresh scheduling
+
+Full recovery snapshots are staggered by connection ID at 30–35 second intervals,
+rather than all recipients sharing the same thirty-second deadline. Dirty equip/
+remove changes still use the existing half-second server update path and send
+only changed players; no extra full-refresh delay is added to normal changes.
+Unworn slots are normalized to empty material/palette values before comparison so
+stale hidden materials do not trigger pointless deltas. The existing 58–570 byte
+chunk format is unchanged (wire 6); initial/full sends are still not frame-paced.
+
+Both clients ignore byte-for-byte-equivalent received tables instead of marking
+all avatar processing dirty on a recovery refresh. Cosmetic diagnostics exit
+before allocating summary dictionaries unless debug is enabled. Rig and Quest
+renderer-cost reports are debug-only. Crafting station polling and acceptance
+log-string construction are also debug-only; native acceptance and the one-second
+withdrawal grace are unchanged. Startup summaries, actual errors and one-time
+batch-fallback warnings remain available. Use `debug = off` for normal play.

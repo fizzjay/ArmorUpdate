@@ -26,6 +26,9 @@ namespace ArmorRestored
     {
         internal const uint Number = 52854U;
         internal const string Name = "ATT_ArmorStand";
+        // Keep the registered prefab only for existing saved stands/items.
+        // New stand spawning and proximity discovery are disabled.
+        internal static readonly bool FeatureEnabled = false;
         internal static NetworkPrefab Prefab;
         internal static string Status = "not registered";
         private static Mesh mesh;
@@ -212,14 +215,20 @@ namespace ArmorRestored
         // The server also checks actual occupancy before consuming an equip request.
         internal static bool Contains(Pickup pickup)
         {
-            if (pickup == null || Prefab == null) return false;
-            foreach (PickupDock dock in LiveDocks())
-                if (dock.HasDockedPickup && Same(dock.DockedPickup, pickup)) return true;
+            // Native ownership avoids a global dock scan for legacy stands.
+            if(pickup==null || pickup.Dock==null) return false;
+            Transform cursor=pickup.Dock.transform;
+            for(int depth=0;cursor!=null && depth<16;depth++,cursor=cursor.parent)
+            {
+                var prefab=Get<NetworkPrefab>(cursor.gameObject);
+                if(prefab!=null && prefab.Hash==Number) return true;
+            }
             return false;
         }
 
         internal static bool NearSocket(Pickup pickup)
         {
+            if(!FeatureEnabled) return false;
             if (pickup == null || Prefab == null) return false;
             foreach (PickupDock dock in LiveDocks())
             {
@@ -263,7 +272,7 @@ namespace ArmorRestored
         {
             // Whole-world diagnostic discovery is opt-in; it must never run
             // every five seconds during normal headset play.
-            if (!Settings.Debug || !Gate.IsOpen || Prefab == null || Time.unscaledTime < nextProbe) return;
+            if (!FeatureEnabled || !Settings.Debug || !Gate.IsOpen || Prefab == null || Time.unscaledTime < nextProbe) return;
             nextProbe = Time.unscaledTime + 5f;
             var lines = new List<string>();
             foreach (Object value in Resources.FindObjectsOfTypeAll(Il2CppType.Of<NetworkEntity>()))

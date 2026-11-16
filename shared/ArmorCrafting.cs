@@ -574,9 +574,8 @@ namespace ArmorRestored
         private static readonly Dictionary<string,float> diagnosticTimes = new Dictionary<string,float>();
         internal static void CraftLog(string key,string message,float interval=3f)
         {
-#if ARMOR_QUEST
-            if(!Settings.Debug && (key.StartsWith("worn-") || key.StartsWith("nail-"))) return;
-#endif
+            if(!Settings.Debug && (key.StartsWith("worn-") || key.StartsWith("nail-") ||
+                key.StartsWith("station-") || key.StartsWith("accept-"))) return;
             float now=Time.realtimeSinceStartup, previous;
             if (diagnosticTimes.TryGetValue(key,out previous) && now-previous<interval) return;
             if (diagnosticTimes.Count>=256) diagnosticTimes.Clear();
@@ -590,6 +589,7 @@ namespace ArmorRestored
         }
         private static void TrackDiagnostic(GenericCraftingStation __instance)
         {
+            if(!Settings.Debug) return;
             try
             {
                 var project=Get(__instance,"currentProject") as IProject;
@@ -626,6 +626,7 @@ namespace ArmorRestored
             int index = project == null ? -1 : Index(project.Recipe);
             if (index < 0) return;
             if(RemovalGrace(project.Station)) { __result=false; return; }
+            if(!Settings.Debug) return; // Remaining work only builds acceptance diagnostics.
             var definition = (GenericCraftingPieceDefinition)Get(__instance,"definition");
             uint source = definition.source.Prefab.Hash;
             string logKey="accept-"+__0.GetInstanceID()+"-"+definition.hash;

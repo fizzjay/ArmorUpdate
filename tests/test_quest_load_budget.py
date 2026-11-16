@@ -45,7 +45,7 @@ class QuestLoadBudget(unittest.TestCase):
         text=source('shared/ArmorStand.cs')
         start=text.index('internal static void TickDiagnostics()')
         block=text[start:text.index('#endif',start)]
-        guard='if (!Settings.Debug || !Gate.IsOpen || Prefab == null || Time.unscaledTime < nextProbe) return;'
+        guard='if (!FeatureEnabled || !Settings.Debug || !Gate.IsOpen || Prefab == null || Time.unscaledTime < nextProbe) return;'
         self.assertIn(guard,block)
         self.assertLess(block.index(guard),block.index('Resources.FindObjectsOfTypeAll'))
         self.assertLess(block.index(guard),block.index('var lines = new List<string>()'))

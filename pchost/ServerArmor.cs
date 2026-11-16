@@ -290,6 +290,8 @@ namespace ArmorRestored
                     string[] origins=OriginsFor(Players.Name(player2));
                     for(int slot=0;slot<8;slot++)
                     {
+                        // Unworn slots have no visible palette: do not transmit stale materials/origins.
+                        if(row[slot]<0) {row[8+slot]=0;continue;}
                         // Uncrafted Hebios uses authored maps/colors, not its default material channel.
                         uint appearance = (row[slot] / 8 == 3 || row[slot] / 8 == 4 && materials[slot] == 1U) ? 0U : materials[slot];
                         row[8+slot]=unchecked((int)appearance);

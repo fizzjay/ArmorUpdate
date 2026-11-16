@@ -240,6 +240,7 @@ namespace ArmorRestoredQuest
 
         private void Diagnose(HashSet<CustomizationSlotEntry> entries, List<ICustomizationHandler> handlers, uint mask)
         {
+            if(!Settings.Debug) return;
             if (mask == 0U) { lastDiagnostic = null; return; }
             Dictionary<string, int> reasons = new Dictionary<string, int>();
             int eligible = 0, inputs = 0;

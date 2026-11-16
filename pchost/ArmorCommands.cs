@@ -49,6 +49,7 @@ namespace ArmorRestored
         [Command("stand", "Spawn a fixed eight-slot armor stand on the ground in front of a player: armor stand <player>")]
         public static string Stand(string player)
         {
+            if(!ArmorStand.FeatureEnabled) return "Armor stands are disabled for performance. Existing stands are retained to protect stored items.";
             return ArmorCommands.Run(delegate
             {
                 if (ArmorStand.Prefab == null) return "Armor stand unavailable: " + ArmorStand.Status;
