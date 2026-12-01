@@ -26,6 +26,9 @@ namespace ArmorRestored
     {
         internal const uint Number = 52854U;
         internal const string Name = "ATT_ArmorStand";
+        // Keep the registered prefab only for existing saved stands/items.
+        // New stand spawning and proximity discovery are disabled.
+        internal static readonly bool FeatureEnabled = false;
         internal static NetworkPrefab Prefab;
         internal static string Status = "not registered";
         private static Mesh mesh;
@@ -51,9 +54,13 @@ namespace ArmorRestored
             {
                 if (!Pack.Loaded || staging == null || staging.activeInHierarchy || pieces.Length != Catalog.Count || items.Length != Catalog.Count)
                     throw new InvalidOperationException("Stand requires inactive staging and all registered armor templates");
-                for (int i = 0; i < Catalog.Count; i++)
-                    if (pieces[i] == null || items[i] == null)
-                        throw new InvalidOperationException("Stand requires armor template " + i);
+                for (int slot = 0; slot < 8; slot++)
+                {
+                    bool available = false;
+                    for (int i = slot; i < Catalog.Count; i += 8)
+                        if (pieces[i] != null && items[i] != null) available = true;
+                    if (!available) throw new InvalidOperationException("Stand has no registered armor for slot " + slot);
+                }
                 if (FindPrefab() != null || ItemNumberOccupied())
                     throw new InvalidOperationException("Stand number 52854 is already occupied");
                 int ground = LayerMask.NameToLayer("Ground");
@@ -132,10 +139,13 @@ namespace ArmorRestored
         {
             // Use the same trigger/snap geometry on PC and Quest, derived from the
             // existing pickup colliders, not renderer.bounds (empty on a server).
-            Bounds bounds = PickupBounds(pieces[slot]);
-            for (int style = 1; style < Catalog.Count / 8; style++) bounds.Encapsulate(PickupBounds(pieces[style * 8 + slot]));
+            int first = slot;
+            while (first < pieces.Length && (pieces[first] == null || items[first] == null)) first += 8;
+            Bounds bounds = PickupBounds(pieces[first]);
+            for (int i = first + 8; i < pieces.Length; i += 8)
+                if (pieces[i] != null && items[i] != null) bounds.Encapsulate(PickupBounds(pieces[i]));
             int layer = -1;
-            foreach (Collider collider in Colliders(pieces[slot].gameObject))
+            foreach (Collider collider in Colliders(pieces[first].gameObject))
                 if (collider != null && !collider.isTrigger) { layer = collider.gameObject.layer; break; }
             if (layer < 0) throw new InvalidOperationException("Missing pickup collision layer for " + Slots[slot]);
             GameObject frame = Child(root.transform, Slots[slot], Mounts[slot] - bounds.center, layer);
@@ -148,7 +158,8 @@ namespace ArmorRestored
             Set(config, "allowPhysicalJoints", false);
             Set(config, "hoverOn", AnimationCurve.Linear(0f, 1f, 0.1f, 1f));
             Set(config, "hoverOff", AnimationCurve.Linear(0f, 1f, 0.1f, 1f));
-            for (int style = 0; style < Catalog.Count / 8; style++) config.IncludedItems.Add(items[style * 8 + slot]);
+            for (int i = slot; i < items.Length; i += 8)
+                if (pieces[i] != null && items[i] != null) config.IncludedItems.Add(items[i]);
             BoxCollider range = Add<BoxCollider>(frame);
             bounds.Expand(0.08f);
             range.center = bounds.center;
@@ -204,14 +215,20 @@ namespace ArmorRestored
         // The server also checks actual occupancy before consuming an equip request.
         internal static bool Contains(Pickup pickup)
         {
-            if (pickup == null || Prefab == null) return false;
-            foreach (PickupDock dock in LiveDocks())
-                if (dock.HasDockedPickup && Same(dock.DockedPickup, pickup)) return true;
+            // Native ownership avoids a global dock scan for legacy stands.
+            if(pickup==null || pickup.Dock==null) return false;
+            Transform cursor=pickup.Dock.transform;
+            for(int depth=0;cursor!=null && depth<16;depth++,cursor=cursor.parent)
+            {
+                var prefab=Get<NetworkPrefab>(cursor.gameObject);
+                if(prefab!=null && prefab.Hash==Number) return true;
+            }
             return false;
         }
 
         internal static bool NearSocket(Pickup pickup)
         {
+            if(!FeatureEnabled) return false;
             if (pickup == null || Prefab == null) return false;
             foreach (PickupDock dock in LiveDocks())
             {
@@ -253,7 +270,9 @@ namespace ArmorRestored
         // Read-only diagnostics include inactive clones, which FindObjectsOfType misses.
         internal static void TickDiagnostics()
         {
-            if (Prefab == null || Time.unscaledTime < nextProbe) return;
+            // Whole-world diagnostic discovery is opt-in; it must never run
+            // every five seconds during normal headset play.
+            if (!FeatureEnabled || !Settings.Debug || !Gate.IsOpen || Prefab == null || Time.unscaledTime < nextProbe) return;
             nextProbe = Time.unscaledTime + 5f;
             var lines = new List<string>();
             foreach (Object value in Resources.FindObjectsOfTypeAll(Il2CppType.Of<NetworkEntity>()))

@@ -18,6 +18,16 @@ namespace ArmorRestored
 		// Token: 0x0600001C RID: 28 RVA: 0x00002F50 File Offset: 0x00001150
 		internal static void OnTable(Dictionary<int, int[]> rows)
 		{
+            bool same=rows.Count==ClientArmor.Table.Count;
+            if(same) foreach(var pair in rows)
+            {
+                int[] previous;
+                if(!ClientArmor.Table.TryGetValue(pair.Key,out previous) || previous.Length!=pair.Value.Length) {same=false;break;}
+                for(int i=0;i<previous.Length;i++) if(previous[i]!=pair.Value[i]) {same=false;break;}
+                if(!same) break;
+            }
+            if(same) return;
+
 			ClientArmor.Table.Clear();
 			foreach (KeyValuePair<int, int[]> keyValuePair in rows)
 			{
@@ -224,7 +234,7 @@ namespace ArmorRestored
                                     bound++;
                                 }
                             }
-                            Mod.Log.Msg("armor rig on " + Players.Name(player2) + ": " + bound + " bone bindings from baked avatar renderers");
+                            if(Settings.Debug) Mod.Log.Msg("armor rig on " + Players.Name(player2) + ": " + bound + " bone bindings from baked avatar renderers");
 							ClientArmor.Bodies[instanceID] = dressed;
 						}
 						bool flag = object.ReferenceEquals(player2, objB);
